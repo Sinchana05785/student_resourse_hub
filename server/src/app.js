@@ -8,6 +8,7 @@ const multer = require('multer');
 const authRoutes = require('./routes/auth');
 const resourceRoutes = require('./routes/resources');
 const adminRoutes = require('./routes/admin');
+const notificationRoutes = require('./routes/notifications');
 
 function createApp() {
   const app = express();
@@ -15,6 +16,7 @@ function createApp() {
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
+      contentSecurityPolicy: false,
     })
   );
 
@@ -36,6 +38,7 @@ function createApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/resources', resourceRoutes);
   app.use('/api/admin', adminRoutes);
+  app.use('/api/notifications', notificationRoutes);
 
   // Serve built React frontend in production if client/dist exists
   const clientDist = path.resolve(__dirname, '..', '..', '..', 'client', 'dist');

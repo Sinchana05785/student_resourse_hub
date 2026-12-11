@@ -1,29 +1,58 @@
 import { useState, useEffect } from 'react';
 import { UploadCloud, X, Link2, FileUp } from 'lucide-react';
 import { apiRequest } from '../api/client';
-import { RESOURCE_TYPE_META, SUBJECT_SUGGESTIONS } from '../utils/resourceMeta';
+import { useAuth } from '../context/AuthContext';
+import {
+  RESOURCE_TYPE_META,
+  SUBJECT_SUGGESTIONS,
+  DEPARTMENTS,
+  SEMESTERS,
+  UNITS,
+  EXAM_TYPES,
+} from '../utils/resourceMeta';
 
-export default function UploadModal({ isOpen, onClose, onSaved, initialResource = null }) {
+export default function UploadModal({
+  isOpen,
+  onClose,
+  onSaved,
+  initialResource = null,
+  defaultResourceType = 'pdf_notes',
+}) {
+  const { user } = useAuth();
   const isEditing = Boolean(initialResource);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [subject, setSubject] = useState(SUBJECT_SUGGESTIONS[0]);
   const [customSubject, setCustomSubject] = useState('');
+  const [department, setDepartment] = useState('CSE');
+  const [semester, setSemester] = useState('Semester 1');
+  const [unit, setUnit] = useState('');
+  const [isImportantExamMaterial, setIsImportantExamMaterial] = useState(false);
+  const [examYear, setExamYear] = useState('2025');
+  const [examType, setExamType] = useState('End-Sem');
   const [resourceType, setResourceType] = useState('pdf_notes');
   const [externalUrl, setExternalUrl] = useState('');
   const [file, setFile] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
 
   useEffect(() => {
     if (!isOpen) return;
     setError('');
+    setNotice('');
     if (initialResource) {
       setTitle(initialResource.title || '');
       setDescription(initialResource.description || '');
       const known = SUBJECT_SUGGESTIONS.includes(initialResource.subject);
       setSubject(known ? initialResource.subject : 'CUSTOM');
       setCustomSubject(known ? '' : initialResource.subject || '');
+      setDepartment(initialResource.department || 'CSE');
+      setSemester(initialResource.semester || 'Semester 1');
+      setUnit(initialResource.unit || '');
+      setIsImportantExamMaterial(Boolean(initialResource.isImportantExamMaterial));
+      setExamYear(initialResource.examYear || '2025');
+      setExamType(initialResource.examType || 'End-Sem');
       setResourceType(initialResource.resourceType || 'pdf_notes');
       setExternalUrl(initialResource.externalUrl || '');
       setFile(null);
@@ -32,11 +61,17 @@ export default function UploadModal({ isOpen, onClose, onSaved, initialResource 
       setDescription('');
       setSubject(SUBJECT_SUGGESTIONS[0]);
       setCustomSubject('');
-      setResourceType('pdf_notes');
+      setDepartment(DEPARTMENTS.includes(user?.department) ? user.department : 'CSE');
+      setSemester(SEMESTERS.includes(user?.semester) ? user.semester : 'Semester 1');
+      setUnit('');
+      setIsImportantExamMaterial(defaultResourceType === 'pyq');
+      setExamYear('2025');
+      setExamType('End-Sem');
+      setResourceType(defaultResourceType || 'pdf_notes');
       setExternalUrl('');
       setFile(null);
     }
-  }, [isOpen, initialResource]);
+  }, [isOpen, initialResource, defaultResourceType, user]);
 
   if (!isOpen) return null;
 
@@ -45,6 +80,7 @@ export default function UploadModal({ isOpen, onClose, onSaved, initialResource 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    setNotice('');
 
     if (!title.trim() || !description.trim() || !finalSubject) {
       setError('Please fill in title, description, and subject category.');
@@ -71,6 +107,11 @@ export default function UploadModal({ isOpen, onClose, onSaved, initialResource 
             title: title.trim(),
             description: description.trim(),
             subject: finalSubject,
+            department,
+            semester,
+            unit,
+            isImportantExamMaterial,
+            ...(initialResource.resourceType === 'pyq' ? { examYear, examType } : {}),
             ...(initialResource.resourceType === 'link' ? { externalUrl: externalUrl.trim() } : {}),
           }),
         });
@@ -79,7 +120,15 @@ export default function UploadModal({ isOpen, onClose, onSaved, initialResource 
         formData.append('title', title.trim());
         formData.append('description', description.trim());
         formData.append('subject', finalSubject);
+        formData.append('department', department);
+        formData.append('semester', semester);
+        formData.append('unit', unit);
+        formData.append('isImportantExamMaterial', String(isImportantExamMaterial));
         formData.append('resourceType', resourceType);
+        if (resourceType === 'pyq') {
+          formData.append('examYear', examYear);
+          formData.append('examType', examType);
+        }
         if (resourceType === 'link') {
           formData.append('externalUrl', externalUrl.trim());
         } else if (file) {
@@ -92,8 +141,17 @@ export default function UploadModal({ isOpen, onClose, onSaved, initialResource 
         });
       }
 
-      onSaved(data.resource, isEditing);
-      onClose();
+      onSaved(data.resource, isEditing, data.requiresApproval);
+      if (data.requiresApproval) {
+        setNotice(
+          'Uploaded successfully! Your resource has been submitted for administrator approval and appears in your Dashboard under "Pending Approval".'
+        );
+        setTimeout(() => {
+          onClose();
+        }, 1600);
+      } else {
+        onClose();
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -111,8 +169,8 @@ export default function UploadModal({ isOpen, onClose, onSaved, initialResource 
             </h2>
             <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: 'var(--ink-muted)' }}>
               {isEditing
-                ? 'Update title, description, or subject metadata.'
-                : 'Upload notes, slides, PYQs, or curated study links for fellow students.'}
+                ? 'Update metadata, semester, department, or exam preparation tags.'
+                : 'Upload notes, slides, PYQs, or curated links. Duplicates are automatically detected.'}
             </p>
           </div>
           <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
@@ -122,6 +180,7 @@ export default function UploadModal({ isOpen, onClose, onSaved, initialResource 
 
         <form className="form-grid" onSubmit={handleSubmit}>
           {error && <div className="alert alert-error">{error}</div>}
+          {notice && <div className="alert alert-success">{notice}</div>}
 
           <div className="field">
             <label htmlFor="res-title">Resource Title</label>
@@ -161,7 +220,10 @@ export default function UploadModal({ isOpen, onClose, onSaved, initialResource 
                 className="select"
                 value={resourceType}
                 disabled={isEditing}
-                onChange={(e) => setResourceType(e.target.value)}
+                onChange={(e) => {
+                  setResourceType(e.target.value);
+                  if (e.target.value === 'pyq') setIsImportantExamMaterial(true);
+                }}
               >
                 {Object.entries(RESOURCE_TYPE_META).map(([key, val]) => (
                   <option key={key} value={key}>
@@ -183,6 +245,101 @@ export default function UploadModal({ isOpen, onClose, onSaved, initialResource 
                 onChange={(e) => setCustomSubject(e.target.value)}
                 required
               />
+            </div>
+          )}
+
+          <div className="form-row-2">
+            <div className="field">
+              <label htmlFor="res-dept">Department</label>
+              <select
+                id="res-dept"
+                className="select"
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+              >
+                {DEPARTMENTS.map((dept) => (
+                  <option key={dept} value={dept}>
+                    {dept}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="res-sem">Semester</label>
+              <select
+                id="res-sem"
+                className="select"
+                value={semester}
+                onChange={(e) => setSemester(e.target.value)}
+              >
+                {SEMESTERS.map((sem) => (
+                  <option key={sem} value={sem}>
+                    {sem}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="form-row-2">
+            <div className="field">
+              <label htmlFor="res-unit">Unit / Exam Tag (Optional)</label>
+              <select
+                id="res-unit"
+                className="select"
+                value={unit}
+                onChange={(e) => setUnit(e.target.value)}
+              >
+                <option value="">General / No specific unit</option>
+                {UNITS.map((u) => (
+                  <option key={u} value={u}>
+                    {u}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field" style={{ display: 'flex', alignItems: 'flex-end', paddingBottom: 8 }}>
+              <label style={{ display: 'flex', alignItems: 'center', gap: 8, margin: 0, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={isImportantExamMaterial}
+                  onChange={(e) => setIsImportantExamMaterial(e.target.checked)}
+                />
+                <span>Include in Exam Preparation Mode</span>
+              </label>
+            </div>
+          </div>
+
+          {resourceType === 'pyq' && (
+            <div className="form-row-2">
+              <div className="field">
+                <label htmlFor="res-exam-year">Exam Year</label>
+                <input
+                  id="res-exam-year"
+                  className="input"
+                  placeholder="e.g., 2024"
+                  value={examYear}
+                  onChange={(e) => setExamYear(e.target.value)}
+                  maxLength={10}
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="res-exam-type">Exam Type</label>
+                <select
+                  id="res-exam-type"
+                  className="select"
+                  value={examType}
+                  onChange={(e) => setExamType(e.target.value)}
+                >
+                  {EXAM_TYPES.map((et) => (
+                    <option key={et} value={et}>
+                      {et}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
           )}
 

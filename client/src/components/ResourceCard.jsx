@@ -1,5 +1,6 @@
 import {
   ArrowBigUp,
+  Bookmark,
   Download,
   ExternalLink,
   FileText,
@@ -8,8 +9,10 @@ import {
   ClipboardList,
   Link2,
   Eye,
+  Star,
+  MessageSquare,
 } from 'lucide-react';
-import { RESOURCE_TYPE_META, formatDate, formatFileSize } from '../utils/resourceMeta';
+import { RESOURCE_TYPE_META, formatDate, formatFileSize, getPreviewKind } from '../utils/resourceMeta';
 
 function TypeIcon({ type }) {
   switch (type) {
@@ -27,9 +30,16 @@ function TypeIcon({ type }) {
   }
 }
 
-export default function ResourceCard({ resource, onToggleUpvote, onDownload, onOpenDetail }) {
+export default function ResourceCard({
+  resource,
+  onToggleUpvote,
+  onToggleBookmark,
+  onDownload,
+  onOpenDetail,
+}) {
   const meta = RESOURCE_TYPE_META[resource.resourceType] || RESOURCE_TYPE_META.pdf_notes;
   const isLink = resource.resourceType === 'link';
+  const canPreview = getPreviewKind(resource) !== 'none';
 
   return (
     <article className="card">
@@ -38,7 +48,24 @@ export default function ResourceCard({ resource, onToggleUpvote, onDownload, onO
           <TypeIcon type={resource.resourceType} />
           {meta.label}
         </span>
+
+        <button
+          type="button"
+          className={`bookmark-btn ${resource.hasBookmarked ? 'saved' : ''}`}
+          onClick={() => onToggleBookmark?.(resource._id)}
+          title={resource.hasBookmarked ? 'Remove bookmark' : 'Save to bookmarks'}
+        >
+          <Bookmark size={13} fill={resource.hasBookmarked ? 'currentColor' : 'none'} />
+          <span>{resource.hasBookmarked ? 'Saved' : 'Save'}</span>
+        </button>
+      </div>
+
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
         <span className="subject-tag">{resource.subject}</span>
+        {resource.department && <span className="chip-muted">{resource.department}</span>}
+        {resource.semester && <span className="chip-muted">{resource.semester}</span>}
+        {resource.unit && <span className="chip-muted">{resource.unit}</span>}
+        {resource.examYear && <span className="chip-muted">{resource.examYear}</span>}
       </div>
 
       <h3 className="card-title" onClick={() => onOpenDetail(resource)}>
@@ -50,10 +77,17 @@ export default function ResourceCard({ resource, onToggleUpvote, onDownload, onO
       <div className="card-author">
         <span>
           By <strong>{resource.uploadedBy?.name || 'Student'}</strong>
-          {resource.uploadedBy?.semester ? ` · ${resource.uploadedBy.semester}` : ''}
         </span>
-        <span>
-          {resource.fileSize ? formatFileSize(resource.fileSize) : formatDate(resource.createdAt)}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+          {resource.ratingsCount > 0 && (
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3, color: '#b45309', fontWeight: 600 }}>
+              <Star size={13} fill="#f59e0b" color="#f59e0b" />
+              {resource.averageRating} ({resource.ratingsCount})
+            </span>
+          )}
+          <span>
+            {resource.fileSize ? formatFileSize(resource.fileSize) : formatDate(resource.createdAt)}
+          </span>
         </span>
       </div>
 
@@ -73,6 +107,11 @@ export default function ResourceCard({ resource, onToggleUpvote, onDownload, onO
             <Download size={14} />
             {resource.downloadsCount || 0}
           </span>
+
+          <span className="stat-chip" title="Comments">
+            <MessageSquare size={14} />
+            {resource.commentsCount || 0}
+          </span>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -80,10 +119,10 @@ export default function ResourceCard({ resource, onToggleUpvote, onDownload, onO
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={() => onOpenDetail(resource)}
-            title="View details"
+            title={canPreview ? 'Preview & Reviews' : 'View details'}
           >
             <Eye size={14} />
-            Details
+            {canPreview ? 'Preview' : 'Details'}
           </button>
 
           <button

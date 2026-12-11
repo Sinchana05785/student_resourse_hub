@@ -45,9 +45,11 @@ export function AuthProvider({ children }) {
       method: 'POST',
       body: JSON.stringify(payload),
     });
-    setToken(data.token);
-    setUser(data.user);
-    return data.user;
+    if (data.token) {
+      setToken(data.token);
+      setUser(data.user);
+    }
+    return data;
   }
 
   function logout() {

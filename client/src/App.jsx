@@ -7,6 +7,9 @@ import ExplorePage from './pages/ExplorePage';
 import AuthPage from './pages/AuthPage';
 import DashboardPage from './pages/DashboardPage';
 import AdminPage from './pages/AdminPage';
+import PyqPage from './pages/PyqPage';
+import ExamPrepPage from './pages/ExamPrepPage';
+import LeaderboardPage from './pages/LeaderboardPage';
 
 function ProtectedRoute({ children, requireAdmin = false }) {
   const { user, loading } = useAuth();
@@ -26,13 +29,15 @@ function AppShell() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [uploadOpen, setUploadOpen] = useState(false);
+  const [defaultResourceType, setDefaultResourceType] = useState('pdf_notes');
   const [refreshSignal, setRefreshSignal] = useState(0);
 
-  function handleOpenUpload() {
+  function handleOpenUpload(type = 'pdf_notes') {
     if (!user) {
       navigate('/auth');
       return;
     }
+    setDefaultResourceType(typeof type === 'string' ? type : 'pdf_notes');
     setUploadOpen(true);
   }
 
@@ -42,7 +47,7 @@ function AppShell() {
 
   return (
     <div className="app-shell">
-      <Navbar onOpenUpload={handleOpenUpload} />
+      <Navbar onOpenUpload={() => handleOpenUpload('pdf_notes')} refreshSignal={refreshSignal} />
 
       <main className="main-content">
         <Routes>
@@ -51,6 +56,18 @@ function AppShell() {
             element={
               <ExplorePage refreshSignal={refreshSignal} onOpenUpload={handleOpenUpload} />
             }
+          />
+          <Route
+            path="/pyqs"
+            element={<PyqPage refreshSignal={refreshSignal} onOpenUpload={handleOpenUpload} />}
+          />
+          <Route
+            path="/exam-prep"
+            element={<ExamPrepPage refreshSignal={refreshSignal} />}
+          />
+          <Route
+            path="/leaderboard"
+            element={<LeaderboardPage refreshSignal={refreshSignal} />}
           />
           <Route path="/auth" element={user ? <Navigate to="/" replace /> : <AuthPage />} />
           <Route
@@ -89,6 +106,7 @@ function AppShell() {
 
       <UploadModal
         isOpen={uploadOpen}
+        defaultResourceType={defaultResourceType}
         onClose={() => setUploadOpen(false)}
         onSaved={triggerRefresh}
       />

@@ -1,11 +1,16 @@
 import { useEffect, useState, useCallback } from 'react';
-import { Search, SlidersHorizontal, Sparkles, X } from 'lucide-react';
+import { Search, SlidersHorizontal, Sparkles, Flame, X, Star, ArrowBigUp } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { apiRequest } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import ResourceCard from '../components/ResourceCard';
 import ResourceDetailModal from '../components/ResourceDetailModal';
-import { RESOURCE_TYPE_META } from '../utils/resourceMeta';
+import { DEPARTMENTS, RESOURCE_TYPE_META, SEMESTERS } from '../utils/resourceMeta';
+import {
+  toggleResourceBookmark,
+  toggleResourceUpvote,
+  triggerResourceDownload,
+} from '../utils/resourceActions';
 
 export default function ExplorePage({ refreshSignal, onOpenUpload }) {
   const { user } = useAuth();
@@ -13,6 +18,8 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
 
   const [resources, setResources] = useState([]);
   const [subjects, setSubjects] = useState([]);
+  const [trending, setTrending] = useState([]);
+  const [recommendations, setRecommendations] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -20,17 +27,25 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
   const [searchInput, setSearchInput] = useState('');
   const [query, setQuery] = useState('');
   const [selectedSubject, setSelectedSubject] = useState('All');
+  const [selectedDepartment, setSelectedDepartment] = useState('All');
+  const [selectedSemester, setSelectedSemester] = useState('All');
   const [selectedType, setSelectedType] = useState('all');
-  const [sortBy, setSortBy] = useState('popular');
+  const [sortBy, setSortBy] = useState('trending');
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selectedResource, setSelectedResource] = useState(null);
 
-  const fetchSubjects = useCallback(async () => {
+  const fetchSpotlights = useCallback(async () => {
     try {
-      const data = await apiRequest('/resources/subjects');
-      setSubjects(data.subjects || []);
+      const [subjData, trendData, recData] = await Promise.all([
+        apiRequest('/resources/subjects'),
+        apiRequest('/resources/trending?limit=3'),
+        apiRequest('/resources/recommendations'),
+      ]);
+      setSubjects(subjData.subjects || []);
+      setTrending(trendData.resources || []);
+      setRecommendations((recData.resources || []).slice(0, 3));
     } catch {
       // Non-blocking fallback
     }
@@ -43,6 +58,8 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
       const params = new URLSearchParams({
         q: query,
         subject: selectedSubject,
+        department: selectedDepartment,
+        semester: selectedSemester,
         type: selectedType,
         sort: sortBy,
         page: String(page),
@@ -57,17 +74,16 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
     } finally {
       setLoading(false);
     }
-  }, [query, selectedSubject, selectedType, sortBy, page]);
+  }, [query, selectedSubject, selectedDepartment, selectedSemester, selectedType, sortBy, page]);
 
   useEffect(() => {
-    fetchSubjects();
-  }, [fetchSubjects, refreshSignal]);
+    fetchSpotlights();
+  }, [fetchSpotlights, refreshSignal, user]);
 
   useEffect(() => {
     fetchResources();
   }, [fetchResources, refreshSignal]);
 
-  // Debounce search input smoothly
   useEffect(() => {
     const timer = setTimeout(() => {
       setPage(1);
@@ -76,80 +92,71 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
+  function patchResourceInLists(resourceId, updater) {
+    setResources((prev) => prev.map((r) => (r._id === resourceId ? updater(r) : r)));
+    setTrending((prev) => prev.map((r) => (r._id === resourceId ? updater(r) : r)));
+    setRecommendations((prev) => prev.map((r) => (r._id === resourceId ? updater(r) : r)));
+    setSelectedResource((prev) => (prev && prev._id === resourceId ? updater(prev) : prev));
+  }
+
   async function handleToggleUpvote(resourceId) {
     if (!user) {
       navigate('/auth');
       return;
     }
-
     try {
-      const data = await apiRequest(`/resources/${resourceId}/upvote`, { method: 'POST' });
-      setResources((prev) =>
-        prev.map((item) =>
-          item._id === resourceId
-            ? { ...item, hasUpvoted: data.upvoted, upvotesCount: data.upvotesCount }
-            : item
-        )
-      );
-      setSelectedResource((prev) =>
-        prev && prev._id === resourceId
-          ? { ...prev, hasUpvoted: data.upvoted, upvotesCount: data.upvotesCount }
-          : prev
-      );
+      const data = await toggleResourceUpvote(resourceId);
+      patchResourceInLists(resourceId, (item) => ({
+        ...item,
+        hasUpvoted: data.upvoted,
+        upvotesCount: data.upvotesCount,
+      }));
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  async function handleToggleBookmark(resourceId) {
+    if (!user) {
+      navigate('/auth');
+      return;
+    }
+    try {
+      const data = await toggleResourceBookmark(resourceId);
+      patchResourceInLists(resourceId, (item) => ({
+        ...item,
+        hasBookmarked: data.bookmarked,
+      }));
     } catch (err) {
       setError(err.message);
     }
   }
 
   async function handleDownload(resource) {
-    if (resource.resourceType === 'link' && resource.externalUrl) {
-      window.open(resource.externalUrl, '_blank', 'noopener,noreferrer');
-      try {
-        const data = await apiRequest(`/resources/${resource._id}/visit`, { method: 'POST' });
-        setResources((prev) =>
-          prev.map((r) =>
-            r._id === resource._id ? { ...r, downloadsCount: data.downloadsCount } : r
-          )
-        );
-        setSelectedResource((prev) =>
-          prev && prev._id === resource._id
-            ? { ...prev, downloadsCount: data.downloadsCount }
-            : prev
-        );
-      } catch {
-        // Ignore metric update failure
-      }
-      return;
-    }
-
-    // Trigger file download cleanly and increment local count
-    const link = document.createElement('a');
-    link.href = `/api/resources/${resource._id}/download`;
-    link.download = resource.originalFileName || 'study-resource';
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-
-    setResources((prev) =>
-      prev.map((r) =>
-        r._id === resource._id ? { ...r, downloadsCount: (r.downloadsCount || 0) + 1 } : r
-      )
-    );
-    setSelectedResource((prev) =>
-      prev && prev._id === resource._id
-        ? { ...prev, downloadsCount: (prev.downloadsCount || 0) + 1 }
-        : prev
-    );
+    const nextCount = await triggerResourceDownload(resource);
+    patchResourceInLists(resource._id, (item) => ({
+      ...item,
+      downloadsCount: nextCount,
+    }));
   }
 
   function handleResetFilters() {
     setSearchInput('');
     setQuery('');
     setSelectedSubject('All');
+    setSelectedDepartment('All');
+    setSelectedSemester('All');
     setSelectedType('all');
-    setSortBy('popular');
+    setSortBy('trending');
     setPage(1);
   }
+
+  const hasActiveFilters =
+    query ||
+    selectedSubject !== 'All' ||
+    selectedDepartment !== 'All' ||
+    selectedSemester !== 'All' ||
+    selectedType !== 'all';
 
   return (
     <div className="container">
@@ -158,11 +165,12 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
           <div>
             <h1 className="hero-title">Find &amp; Share Verified Campus Study Materials</h1>
             <p className="hero-subtitle">
-              Discover peer-reviewed lecture notes, PPT decks, handwritten cheat sheets,
-              previous-year question papers, and curated academic links organized by subject.
+              Discover peer-reviewed lecture notes, inline PDF previews, PPT decks, handwritten
+              cheat sheets, PYQs, and AI-recommended materials tailored to your semester and
+              department.
             </p>
           </div>
-          <button type="button" className="btn btn-primary" onClick={onOpenUpload}>
+          <button type="button" className="btn btn-primary" onClick={() => onOpenUpload('pdf_notes')}>
             <Sparkles size={16} />
             Contribute Notes
           </button>
@@ -174,7 +182,7 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
             <input
               type="search"
               className="input"
-              placeholder="Search by title, topic, keyword, or subject (e.g., Dijkstra, Normalization, OS PYQ)..."
+              placeholder="Search by title, topic, unit, department, or subject..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
             />
@@ -192,13 +200,15 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
               }}
               aria-label="Sort study resources"
             >
+              <option value="trending">Trending Now</option>
               <option value="popular">Most Upvoted</option>
+              <option value="rating">Highest Rated</option>
               <option value="downloads">Most Downloaded</option>
               <option value="recent">Newest First</option>
             </select>
           </div>
 
-          {(query || selectedSubject !== 'All' || selectedType !== 'all') && (
+          {hasActiveFilters && (
             <button type="button" className="btn btn-secondary" onClick={handleResetFilters}>
               <X size={15} />
               Reset
@@ -207,6 +217,77 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
         </div>
       </section>
 
+      {/* AI Recommendations & Trending Spotlights (when no search/filter active) */}
+      {!hasActiveFilters && recommendations.length > 0 && (
+        <section className="spotlight-section">
+          <div className="section-header-row">
+            <h2 className="section-heading">
+              <Sparkles size={18} color="var(--primary)" />
+              {user
+                ? `AI Recommended for You (${user.department} · ${user.semester})`
+                : 'AI Recommended Study Picks'}
+            </h2>
+          </div>
+          <div className="mini-card-row">
+            {recommendations.map((item) => (
+              <div
+                key={`rec-${item._id}`}
+                className="mini-card"
+                onClick={() => setSelectedResource(item)}
+              >
+                <span className="reason-pill">
+                  <Sparkles size={11} />
+                  {item.matchReasons?.[0] || item.subject}
+                </span>
+                <strong style={{ fontSize: '0.94rem', lineHeight: 1.35 }}>{item.title}</strong>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
+                  <span>{item.department} · {item.semester}</span>
+                  <span>
+                    <ArrowBigUp size={13} style={{ verticalAlign: 'middle' }} /> {item.upvotesCount}
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {!hasActiveFilters && trending.length > 0 && (
+        <section className="spotlight-section">
+          <div className="section-header-row">
+            <h2 className="section-heading">
+              <Flame size={18} color="var(--amber)" />
+              Trending Across Campus
+            </h2>
+          </div>
+          <div className="mini-card-row">
+            {trending.map((item) => (
+              <div
+                key={`trend-${item._id}`}
+                className="mini-card"
+                onClick={() => setSelectedResource(item)}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                  <span className="subject-tag">{item.subject}</span>
+                  {item.ratingsCount > 0 && (
+                    <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#b45309', display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                      <Star size={12} fill="#f59e0b" color="#f59e0b" />
+                      {item.averageRating}
+                    </span>
+                  )}
+                </div>
+                <strong style={{ fontSize: '0.94rem', lineHeight: 1.35 }}>{item.title}</strong>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
+                  <span>{item.upvotesCount} upvotes · {item.downloadsCount} downloads</span>
+                  <span>{item.semester}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Subject, Department, Semester & Type Filters */}
       <section className="filter-section">
         <div className="pill-strip" aria-label="Subject filters">
           <button
@@ -264,9 +345,45 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
             ))}
           </div>
 
-          <span style={{ fontSize: '0.84rem', color: 'var(--ink-muted)' }}>
-            Showing <strong>{resources.length}</strong> of <strong>{total}</strong> resources
-          </span>
+          <div className="select-row">
+            <select
+              className="select select-compact"
+              value={selectedDepartment}
+              onChange={(e) => {
+                setSelectedDepartment(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Filter by department"
+            >
+              <option value="All">All Departments</option>
+              {DEPARTMENTS.map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+
+            <select
+              className="select select-compact"
+              value={selectedSemester}
+              onChange={(e) => {
+                setSelectedSemester(e.target.value);
+                setPage(1);
+              }}
+              aria-label="Filter by semester"
+            >
+              <option value="All">All Semesters</option>
+              {SEMESTERS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+
+            <span style={{ fontSize: '0.84rem', color: 'var(--ink-muted)' }}>
+              <strong>{resources.length}</strong> of <strong>{total}</strong>
+            </span>
+          </div>
         </div>
       </section>
 
@@ -278,11 +395,10 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
         <div className="empty-state">
           <h3 style={{ marginTop: 0 }}>No matching study resources found</h3>
           <p style={{ marginBottom: 16 }}>
-            Try adjusting your search keywords, clearing subject filters, or be the first to upload
-            notes for this topic!
+            Try adjusting your search keywords, semester, or department filters, or share new notes!
           </p>
-          <button type="button" className="btn btn-primary" onClick={onOpenUpload}>
-            Upload First Resource
+          <button type="button" className="btn btn-primary" onClick={() => onOpenUpload('pdf_notes')}>
+            Upload Resource
           </button>
         </div>
       ) : (
@@ -293,6 +409,7 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
                 key={resource._id}
                 resource={resource}
                 onToggleUpvote={handleToggleUpvote}
+                onToggleBookmark={handleToggleBookmark}
                 onDownload={handleDownload}
                 onOpenDetail={setSelectedResource}
               />
@@ -330,7 +447,9 @@ export default function ExplorePage({ refreshSignal, onOpenUpload }) {
         user={user}
         onClose={() => setSelectedResource(null)}
         onToggleUpvote={handleToggleUpvote}
+        onToggleBookmark={handleToggleBookmark}
         onDownload={handleDownload}
+        onResourceUpdated={(updated) => patchResourceInLists(updated._id, () => updated)}
         onRequireAuth={() => {
           setSelectedResource(null);
           navigate('/auth');

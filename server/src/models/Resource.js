@@ -22,6 +22,39 @@ const resourceSchema = new mongoose.Schema(
       trim: true,
       maxlength: 100,
     },
+    department: {
+      type: String,
+      trim: true,
+      default: 'CSE',
+      maxlength: 60,
+    },
+    semester: {
+      type: String,
+      trim: true,
+      default: 'Semester 1',
+      maxlength: 30,
+    },
+    unit: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 50,
+    },
+    isImportantExamMaterial: {
+      type: Boolean,
+      default: false,
+    },
+    examYear: {
+      type: String,
+      trim: true,
+      default: '',
+      maxlength: 10,
+    },
+    examType: {
+      type: String,
+      enum: ['', 'Mid-Sem', 'End-Sem', 'Quiz', 'Model Paper'],
+      default: '',
+    },
     resourceType: {
       type: String,
       enum: RESOURCE_TYPES,
@@ -43,6 +76,11 @@ const resourceSchema = new mongoose.Schema(
       type: Number,
       default: 0,
     },
+    fileHash: {
+      type: String,
+      default: '',
+      index: true,
+    },
     externalUrl: {
       type: String,
       trim: true,
@@ -63,6 +101,22 @@ const resourceSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    averageRating: {
+      type: Number,
+      default: 0,
+      min: 0,
+      max: 5,
+    },
+    ratingsCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
+    commentsCount: {
+      type: Number,
+      default: 0,
+      min: 0,
+    },
     isFlagged: {
       type: Boolean,
       default: false,
@@ -79,8 +133,22 @@ const resourceSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ['approved', 'removed'],
+      enum: ['pending', 'approved', 'rejected', 'removed'],
       default: 'approved',
+    },
+    rejectionReason: {
+      type: String,
+      trim: true,
+      default: '',
+    },
+    reviewedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
+    reviewedAt: {
+      type: Date,
+      default: null,
     },
   },
   {
@@ -95,8 +163,8 @@ const resourceSchema = new mongoose.Schema(
 );
 
 resourceSchema.index({ title: 'text', description: 'text', subject: 'text' });
-resourceSchema.index({ subject: 1, resourceType: 1, status: 1 });
-resourceSchema.index({ upvotesCount: -1, createdAt: -1 });
+resourceSchema.index({ subject: 1, department: 1, semester: 1, resourceType: 1, status: 1 });
+resourceSchema.index({ upvotesCount: -1, averageRating: -1, downloadsCount: -1, createdAt: -1 });
 
 module.exports = mongoose.model('Resource', resourceSchema);
 module.exports.RESOURCE_TYPES = RESOURCE_TYPES;

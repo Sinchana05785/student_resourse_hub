@@ -1,32 +1,57 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { DEPARTMENTS, SEMESTERS } from '../utils/resourceMeta';
 
 export default function AuthPage() {
   const { login, register } = useAuth();
   const navigate = useNavigate();
 
-  const [mode, setMode] = useState('login');
+  const [mode, setMode] = useState('login'); // 'login' | 'student_register' | 'faculty_register'
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [department, setDepartment] = useState('Computer Science');
+  const [department, setDepartment] = useState('CSE');
   const [semester, setSemester] = useState('Semester 5');
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  const isRegister = mode !== 'login';
+  const isFacultyRegister = mode === 'faculty_register';
 
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
+    setSuccessMsg('');
     setSubmitting(true);
     try {
       if (mode === 'login') {
-        await login(email, password);
+        const loggedUser = await login(email, password);
+        navigate(loggedUser?.role === 'admin' ? '/admin' : '/');
       } else {
-        await register({ name, email, password, department, semester });
+        const result = await register({
+          name,
+          email,
+          password,
+          role: isFacultyRegister ? 'faculty' : 'student',
+          department,
+          semester: isFacultyRegister ? 'Faculty' : semester,
+        });
+
+        if (result?.pendingApproval) {
+          setSuccessMsg(
+            result.message ||
+              'Faculty registration submitted! Please wait for Administrator approval before signing in.'
+          );
+          setName('');
+          setEmail('');
+          setPassword('');
+        } else {
+          navigate('/');
+        }
       }
-      navigate('/');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -34,11 +59,12 @@ export default function AuthPage() {
     }
   }
 
-  async function quickLogin(demoEmail, demoPassword) {
+  async function quickStudentLogin() {
     setError('');
+    setSuccessMsg('');
     setSubmitting(true);
     try {
-      await login(demoEmail, demoPassword);
+      await login('aarav@studyhub.edu', 'Student@123');
       navigate('/');
     } catch (err) {
       setError(err.message);
@@ -58,41 +84,63 @@ export default function AuthPage() {
               onClick={() => {
                 setMode('login');
                 setError('');
+                setSuccessMsg('');
               }}
             >
               Sign In
             </button>
             <button
               type="button"
-              className={`auth-tab ${mode === 'register' ? 'active' : ''}`}
+              className={`auth-tab ${mode === 'student_register' ? 'active' : ''}`}
               onClick={() => {
-                setMode('register');
+                setMode('student_register');
+                setDepartment('CSE');
                 setError('');
+                setSuccessMsg('');
               }}
             >
               Student Register
             </button>
+            <button
+              type="button"
+              className={`auth-tab ${mode === 'faculty_register' ? 'active' : ''}`}
+              onClick={() => {
+                setMode('faculty_register');
+                setDepartment('CSE');
+                setError('');
+                setSuccessMsg('');
+              }}
+            >
+              Faculty Register
+            </button>
           </div>
 
           <h1 style={{ margin: '0 0 6px', fontSize: '1.35rem' }}>
-            {mode === 'login' ? 'Welcome back to Study Hub' : 'Create your Student Account'}
+            {mode === 'login'
+              ? 'Welcome back to Study Hub'
+              : isFacultyRegister
+                ? 'Faculty Account Registration'
+                : 'Create your Student Account'}
           </h1>
           <p style={{ margin: '0 0 18px', fontSize: '0.88rem', color: 'var(--ink-muted)' }}>
             {mode === 'login'
-              ? 'Sign in to upload materials, upvote helpful notes, and manage your dashboard.'
-              : 'Join your classmates to share notes, PYQs, and study guides.'}
+              ? 'Sign in with your Student, Faculty, or Administrator credentials.'
+              : isFacultyRegister
+                ? 'Register as Faculty to share verified course materials. Faculty accounts require Administrator approval before first login.'
+                : 'Join your classmates to share notes, PYQs, and exam prep guides.'}
           </p>
 
           {error && <div className="alert alert-error" style={{ marginBottom: 14 }}>{error}</div>}
+          {successMsg && <div className="alert alert-success" style={{ marginBottom: 14 }}>{successMsg}</div>}
 
           <form className="form-grid" onSubmit={handleSubmit}>
-            {mode === 'register' && (
+            {isRegister && (
               <div className="field">
                 <label htmlFor="auth-name">Full Name</label>
                 <input
                   id="auth-name"
                   className="input"
-                  placeholder="e.g., Riya Verma"
+                  placeholder={isFacultyRegister ? 'e.g., Prof. Kavita Rao' : 'e.g., Riya Verma'}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
@@ -101,12 +149,14 @@ export default function AuthPage() {
             )}
 
             <div className="field">
-              <label htmlFor="auth-email">College Email</label>
+              <label htmlFor="auth-email">
+                {isFacultyRegister ? 'Faculty Email' : 'College Email'}
+              </label>
               <input
                 id="auth-email"
                 type="email"
                 className="input"
-                placeholder="student@studyhub.edu"
+                placeholder={isFacultyRegister ? 'faculty@studyhub.edu' : 'student@studyhub.edu'}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 required
@@ -119,7 +169,7 @@ export default function AuthPage() {
                 id="auth-password"
                 type="password"
                 className="input"
-                placeholder={mode === 'register' ? 'At least 6 characters' : 'Enter password'}
+                placeholder={isRegister ? 'At least 6 characters' : 'Enter password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 minLength={6}
@@ -127,16 +177,22 @@ export default function AuthPage() {
               />
             </div>
 
-            {mode === 'register' && (
+            {mode === 'student_register' && (
               <div className="form-row-2">
                 <div className="field">
                   <label htmlFor="auth-dept">Department</label>
-                  <input
+                  <select
                     id="auth-dept"
-                    className="input"
+                    className="select"
                     value={department}
                     onChange={(e) => setDepartment(e.target.value)}
-                  />
+                  >
+                    {DEPARTMENTS.map((dept) => (
+                      <option key={dept} value={dept}>
+                        {dept}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="field">
                   <label htmlFor="auth-sem">Semester</label>
@@ -146,9 +202,9 @@ export default function AuthPage() {
                     value={semester}
                     onChange={(e) => setSemester(e.target.value)}
                   >
-                    {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
-                      <option key={n} value={`Semester ${n}`}>
-                        Semester {n}
+                    {SEMESTERS.map((sem) => (
+                      <option key={sem} value={sem}>
+                        {sem}
                       </option>
                     ))}
                   </select>
@@ -156,32 +212,51 @@ export default function AuthPage() {
               </div>
             )}
 
+            {isFacultyRegister && (
+              <div className="field">
+                <label htmlFor="auth-faculty-dept">Department</label>
+                <select
+                  id="auth-faculty-dept"
+                  className="select"
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                >
+                  {DEPARTMENTS.map((dept) => (
+                    <option key={dept} value={dept}>
+                      {dept}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <button type="submit" className="btn btn-primary" disabled={submitting} style={{ marginTop: 4 }}>
-              {submitting ? 'Please wait...' : mode === 'login' ? 'Sign In' : 'Create Account'}
+              {submitting
+                ? 'Please wait...'
+                : mode === 'login'
+                  ? 'Sign In'
+                  : isFacultyRegister
+                    ? 'Submit Faculty Request'
+                    : 'Create Student Account'}
             </button>
           </form>
 
           <div className="demo-box">
             <strong style={{ display: 'block', marginBottom: 6, color: 'var(--ink)' }}>
-              Quick Demo Access
+              Quick Student Demo Access
             </strong>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 disabled={submitting}
-                onClick={() => quickLogin('aarav@studyhub.edu', 'Student@123')}
+                onClick={quickStudentLogin}
               >
                 Demo Student (Aarav)
               </button>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                disabled={submitting}
-                onClick={() => quickLogin('admin@studyhub.edu', 'Admin@123')}
-              >
-                Demo Admin
-              </button>
+              <span style={{ fontSize: '0.76rem', color: 'var(--ink-soft)' }}>
+                Administrator signs in directly using their credentials above.
+              </span>
             </div>
           </div>
         </div>
