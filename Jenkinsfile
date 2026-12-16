@@ -27,12 +27,13 @@ pipeline {
         }
 
         stage('Build Frontend') {
-            steps {
-                dir('frontend') {
-                    bat 'npm run build'
-                }
-            }
+    steps {
+        dir('frontend') {
+            bat 'npm run'
+            bat 'npm run build'
         }
+    }
+}
 
         stage('Pipeline Success') {
             steps {
