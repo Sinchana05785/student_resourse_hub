@@ -6,13 +6,13 @@ pipeline {
 
         stage('Checkout') {
             steps {
-                echo 'Successfully connected to GitHub'
+                echo 'Connected to GitHub successfully'
             }
         }
 
         stage('Install Backend Dependencies') {
             steps {
-                dir('backend') {
+                dir('server') {
                     bat 'npm install'
                 }
             }
@@ -20,20 +20,17 @@ pipeline {
 
         stage('Install Frontend Dependencies') {
             steps {
-                dir('frontend') {
+                dir('client') {
                     bat 'npm install'
                 }
             }
         }
 
         stage('Build Frontend') {
-    steps {
-        dir('frontend') {
-            bat 'npm run'
-            bat 'npm run build'
+            steps {
+                bat 'npm run build:client'
+            }
         }
-    }
-}
 
         stage('Pipeline Success') {
             steps {
