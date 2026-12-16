@@ -196,7 +196,7 @@ export default function AdminPage({ onResourceChanged }) {
             checked={requireApproval}
             onChange={handleTogglePreApproval}
           />
-          <span>Require Admin Approval before publishing</span>
+          <span>Require Admin Approval for student uploads</span>
         </label>
       </div>
 

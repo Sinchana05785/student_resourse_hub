@@ -9,9 +9,11 @@ process.env.JWT_SECRET = 'test_secret_key';
 const { connectDB, disconnectDB } = require('../src/config/db');
 const { createApp } = require('../src/app');
 const User = require('../src/models/User');
+const { removeStoredFile } = require('../src/middleware/upload');
 
 let server;
 let baseUrl;
+const createdFilePaths = [];
 
 test.before(async () => {
   await connectDB();
@@ -36,6 +38,9 @@ test.before(async () => {
 });
 
 test.after(async () => {
+  for (const fp of createdFilePaths) {
+    removeStoredFile(fp);
+  }
   if (server) {
     await new Promise((resolve) => server.close(resolve));
   }
@@ -113,6 +118,9 @@ test('Full Study Resource Sharing Hub & 20 Enhanced Features API lifecycle', asy
   assert.equal(uploadRes.status, 201);
   const uploadData = await uploadRes.json();
   const pdfId = uploadData.resource._id;
+  if (uploadData.resource.filePath) {
+    createdFilePaths.push(uploadData.resource.filePath);
+  }
   assert.equal(uploadData.requiresApproval, true);
   assert.equal(uploadData.resource.status, 'pending');
 
@@ -207,6 +215,25 @@ test('Full Study Resource Sharing Hub & 20 Enhanced Features API lifecycle', asy
     headers: { Authorization: `Bearer ${facultyToken}` },
   });
   assert.equal(facultyAdminCheck.status, 403);
+
+  // Approved faculty uploads publish immediately without waiting for Admin resource approval
+  const facultyUploadForm = new FormData();
+  facultyUploadForm.append('title', 'Faculty Lecture Notes on Virtual Memory');
+  facultyUploadForm.append('description', 'Official lecture link for OS module 3');
+  facultyUploadForm.append('subject', 'Operating Systems');
+  facultyUploadForm.append('department', 'CSE');
+  facultyUploadForm.append('semester', 'Semester 5');
+  facultyUploadForm.append('resourceType', 'link');
+  facultyUploadForm.append('externalUrl', 'https://example.edu/os-virtual-memory');
+  const facultyUploadRes = await fetch(`${baseUrl}/api/resources`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${facultyToken}` },
+    body: facultyUploadForm,
+  });
+  assert.equal(facultyUploadRes.status, 201);
+  const facultyUploadData = await facultyUploadRes.json();
+  assert.equal(facultyUploadData.requiresApproval, false);
+  assert.equal(facultyUploadData.resource.status, 'approved');
 
   const pendingQueueRes = await fetch(`${baseUrl}/api/admin/resources?filter=pending`, {
     headers: { Authorization: `Bearer ${adminToken}` },
@@ -334,11 +361,11 @@ test('Full Study Resource Sharing Hub & 20 Enhanced Features API lifecycle', asy
     }),
   ]);
   assert.equal(trendRes.status, 200);
-  assert.equal((await trendRes.json()).resources.length, 1);
-  assert.equal((await recRes.json()).resources.length, 1);
+  assert.equal((await trendRes.json()).resources.length, 2);
+  assert.equal((await recRes.json()).resources.length, 2);
 
   const lbJson = await lbRes.json();
-  assert.equal(lbJson.contributors.length, 1);
+  assert.equal(lbJson.contributors.length, 2);
   assert.ok(lbJson.contributors[0].badges.some((b) => b.name === 'Beginner Contributor'));
 
   const profSummary = await profSummaryRes.json();

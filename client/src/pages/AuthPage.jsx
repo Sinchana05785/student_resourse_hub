@@ -126,7 +126,7 @@ export default function AuthPage() {
             {mode === 'login'
               ? 'Sign in with your Student, Faculty, or Administrator credentials.'
               : isFacultyRegister
-                ? 'Register as Faculty to share verified course materials. Faculty accounts require Administrator approval before first login.'
+                ? 'Register as Faculty. Administrator approval is required only once for your account login — once approved, your published study materials go live immediately.'
                 : 'Join your classmates to share notes, PYQs, and exam prep guides.'}
           </p>
 
