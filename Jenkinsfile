@@ -51,12 +51,14 @@ pipeline {
             }
         }
 
-        stage('Build Docker Images') {
-            steps {
-                bat 'docker build -t study-hub-backend:latest -f server/Dockerfile server'
-                bat 'docker build -t study-hub-frontend:latest -f client/Dockerfile client'
-            }
-        }
+       
+stage('Build Docker Images') {
+    steps {
+        bat '"C:\\Users\\ssinc\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" build -t study-hub-backend:latest -f server/Dockerfile server'
+        bat '"C:\\Users\\ssinc\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe" build -t study-hub-frontend:latest -f client/Dockerfile client'
+    }
+}
+
 
         stage('Pipeline Success') {
             steps {
