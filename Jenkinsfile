@@ -13,8 +13,8 @@ pipeline {
         stage('Install Backend Dependencies') {
             steps {
                 dir('server') {
-    bat 'set MONGOMS_DISABLE_POSTINSTALL=1 && npm install'
-}
+                    bat 'set MONGOMS_DISABLE_POSTINSTALL=1 && npm install'
+                }
             }
         }
 
@@ -25,16 +25,29 @@ pipeline {
                 }
             }
         }
-stage('Test Backend') {
-    steps {
-        dir('server') {
-            bat 'npm test'
+
+        stage('Test Backend') {
+            steps {
+                dir('server') {
+                    bat 'npm test'
+                }
+            }
         }
-    }
-}
+
         stage('Build Frontend') {
             steps {
                 bat 'npm run build:client'
+            }
+        }
+
+        stage('SonarQube Code Analysis') {
+            steps {
+                withSonarQubeEnv('SonarQube') {
+                    script {
+                        def scannerHome = tool 'SonarScanner'
+                        bat "\"${scannerHome}\\bin\\sonar-scanner.bat\""
+                    }
+                }
             }
         }
 
