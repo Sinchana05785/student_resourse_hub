@@ -25,7 +25,13 @@ pipeline {
                 }
             }
         }
-
+stage('Test Backend') {
+    steps {
+        dir('server') {
+            bat 'npm test'
+        }
+    }
+}
         stage('Build Frontend') {
             steps {
                 bat 'npm run build:client'
