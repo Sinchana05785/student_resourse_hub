@@ -51,6 +51,13 @@ pipeline {
             }
         }
 
+        stage('Build Docker Images') {
+            steps {
+                bat 'docker build -t study-hub-backend:latest -f server/Dockerfile server'
+                bat 'docker build -t study-hub-frontend:latest -f client/Dockerfile client'
+            }
+        }
+
         stage('Pipeline Success') {
             steps {
                 echo 'Study Resource Sharing Hub CI Pipeline Completed!'
