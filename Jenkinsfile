@@ -13,8 +13,8 @@ pipeline {
         stage('Install Backend Dependencies') {
             steps {
                 dir('server') {
-                    bat 'npm install'
-                }
+    bat 'set MONGOMS_DISABLE_POSTINSTALL=1 && npm install'
+}
             }
         }
 
